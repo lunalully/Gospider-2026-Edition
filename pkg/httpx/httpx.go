@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -254,8 +255,12 @@ func normalizeDNSServer(raw string) (string, error) {
 	if i := strings.Index(s, "://"); i >= 0 {
 		s = s[i+3:]
 	}
-	if _, _, err := net.SplitHostPort(s); err == nil {
-		return s, nil
+	if host, port, err := net.SplitHostPort(s); err == nil {
+		p, perr := strconv.Atoi(port)
+		if perr != nil || p < 1 || p > 65535 {
+			return "", fmt.Errorf("httpx: invalid DNS server %q: invalid port", raw)
+		}
+		return net.JoinHostPort(host, strconv.Itoa(p)), nil
 	}
 	// Bare hostname or IP (possibly IPv6 in brackets).
 	host := strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")

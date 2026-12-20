@@ -10,7 +10,7 @@ var (
 	hostnameRe = regexp.MustCompile(`(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+`)
 	labelRe    = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	// awsS3Re matches virtual-hosted, path-style and s3:// bucket references.
-	awsS3Re = regexp.MustCompile(`(?i)[a-z0-9][a-z0-9.-]{1,61}\.s3(?:[.-](?:dualstack\.)?[a-z0-9-]+)?\.amazonaws\.com(?::\d+)?|s3(?:[.-](?:dualstack\.)?[a-z0-9-]+)?\.amazonaws\.com/[a-z0-9._/-]+|s3://[a-z0-9][a-z0-9.-]{1,61}`)
+	awsS3Re = regexp.MustCompile(`(?i)[a-z0-9][a-z0-9.-]{1,61}\.s3(?:[.-](?:dualstack[.-])?(?:website[.-])?[a-z0-9-]+)?\.amazonaws\.com(?::\d+)?|s3(?:[.-](?:dualstack[.-])?(?:website[.-])?[a-z0-9-]+)?\.amazonaws\.com/[a-z0-9._/-]+|s3://[a-z0-9][a-z0-9.-]{1,61}`)
 )
 
 // ExtractSubdomains returns unique subdomains of domain found in source,

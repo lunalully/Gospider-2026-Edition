@@ -171,18 +171,18 @@ func TestNormalizeTarget(t *testing.T) {
 
 func TestRegistrableDomain(t *testing.T) {
 	cases := map[string]string{
-		"www.example.com":      "example.com",
-		"a.b.example.co.uk":    "example.co.uk",
-		"example.com":          "example.com",
-		"WWW.Example.COM.":     "example.com",
-		"localhost":            "localhost",
-		"127.0.0.1":            "127.0.0.1",
-		"127.0.0.1:8080":       "127.0.0.1",
-		"[::1]:8080":           "::1",
-		"lvh.me":               "lvh.me",
-		"":                     "",
-		"singlelabel":          "singlelabel",
-		"sub.lvh.me":           "lvh.me",
+		"www.example.com":         "example.com",
+		"a.b.example.co.uk":       "example.co.uk",
+		"example.com":             "example.com",
+		"WWW.Example.COM.":        "example.com",
+		"localhost":               "localhost",
+		"127.0.0.1":               "127.0.0.1",
+		"127.0.0.1:8080":          "127.0.0.1",
+		"[::1]:8080":              "::1",
+		"lvh.me":                  "lvh.me",
+		"":                        "",
+		"singlelabel":             "singlelabel",
+		"sub.lvh.me":              "lvh.me",
 		"bucket.s3.amazonaws.com": "bucket.s3.amazonaws.com",
 	}
 	for in, want := range cases {

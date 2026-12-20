@@ -149,6 +149,13 @@ func (c *Crawler) jobSitemap(ctx context.Context, fromRobots []string) auxOutcom
 		if u.Scheme != "http" && u.Scheme != "https" {
 			return
 		}
+		// Strict scope: sitemap documents (including robots Sitemap directives
+		// and nested sitemap index entries) are only fetched when the URL is
+		// allowed by the target filter. External sitemap URLs are still emitted
+		// as unverified references by the caller.
+		if !c.opts.Filter.AllowCrawl(u, 1, filter.RolePage) {
+			return
+		}
 		s := u.String()
 		if _, dup := queued[s]; dup {
 			return

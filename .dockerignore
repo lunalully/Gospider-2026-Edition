@@ -1,0 +1,9 @@
+.git
+.github
+bin
+dist
+out
+tmp
+coverage.out
+*.test
+docs/benchmarks

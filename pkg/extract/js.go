@@ -30,13 +30,17 @@ var (
 	jsSourceMapLineRe  = regexp.MustCompile(`(?m)//[@#]\s*sourceMappingURL\s*=\s*([^\s'"]+)`)
 	jsSourceMapBlockRe = regexp.MustCompile(`/\*[@#]\s*sourceMappingURL\s*=\s*([^\s*]+)\s*\*/`)
 
-	rootPathRe    = regexp.MustCompile(`^/[A-Za-z0-9._~%!&()*+,;=:@/-]+(?:\?[A-Za-z0-9._~%!&()*+,;=:@/?-]*)?$`)
-	relPathRe     = regexp.MustCompile(`^(?:\.\.?/)*[A-Za-z0-9_~%][A-Za-z0-9._~%!&()*+,;=:@/-]*(?:\?[A-Za-z0-9._~%!&()*+,;=:@/?-]*)?$`)
-	bareFileRe    = regexp.MustCompile(`(?i)^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:php\d?|phtml|asp|aspx|ashx|asmx|jsp|jspx|do|action|json|xml|js|mjs|cjs|ts|html?|txt|env|ya?ml|toml|ini|config|conf|bak|old|sql|map|wasm|wsdl|xsd|rss|atom|csv)(?:\?[A-Za-z0-9._~%!&()*+,;=:@/?-]*)?$`)
-	mimeLikeRe    = regexp.MustCompile(`(?i)^[a-z][a-z0-9.+-]*/[a-z0-9.+-]+$`)
+	rootPathRe = regexp.MustCompile(`^/[A-Za-z0-9._~%!&()*+,;=:@/-]+(?:\?[A-Za-z0-9._~%!&()*+,;=:@/?-]*)?$`)
+	relPathRe  = regexp.MustCompile(`^(?:\.\.?/)*[A-Za-z0-9_~%][A-Za-z0-9._~%!&()*+,;=:@/-]*(?:\?[A-Za-z0-9._~%!&()*+,;=:@/?-]*)?$`)
+	bareFileRe = regexp.MustCompile(`(?i)^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:php\d?|phtml|asp|aspx|ashx|asmx|jsp|jspx|do|action|json|xml|js|mjs|cjs|ts|html?|txt|env|ya?ml|toml|ini|config|conf|bak|old|sql|map|wasm|wsdl|xsd|rss|atom|csv)(?:\?[A-Za-z0-9._~%!&()*+,;=:@/?-]*)?$`)
+	// mimeLikeRe matches standard MIME type/subtype strings ("text/html",
+	// "application/json"). It is intentionally anchored to registered top-level
+	// MIME types so relative file paths like "api/items.json" are not dropped.
+	mimeLikeRe    = regexp.MustCompile(`(?i)^(?:application|text|image|audio|video|font|multipart|message|model|chemical|www|x-www-form-urlencoded)[a-z0-9.+-]*/[a-z0-9.+-]+(?:\s*;.*)?$`)
 	apiPathRe     = regexp.MustCompile(`(?i)(?:^|/)(?:api|rest|services?|v\d+|rpc|ajax|oauth2?|actuator|swagger|openapi)(?:/|$)`)
 	graphqlPathRe = regexp.MustCompile(`(?i)(?:^|/)(?:graphi?ql)(?:/|$)`)
 	letterRe      = regexp.MustCompile(`[A-Za-z]`)
+	lowerLetterRe = regexp.MustCompile(`[a-z]`)
 	alnumRe       = regexp.MustCompile(`[A-Za-z0-9]`)
 )
 
@@ -376,6 +380,13 @@ func classifyLiteral(refs *[]Reference, content string, base, root *url.URL) {
 	}
 	if !letterRe.MatchString(content) {
 		return
+	}
+	if !isGraphQLWord {
+		// Reduce false positives from things like "GET/POST", "a/b" or
+		// constant tables: relative candidates need length and a lower-case char.
+		if len(content) < 4 || !lowerLetterRe.MatchString(content) {
+			return
+		}
 	}
 
 	seen := make(map[string]struct{}, 2)

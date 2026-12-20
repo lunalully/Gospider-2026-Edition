@@ -3,6 +3,7 @@ package crawler
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -216,22 +217,22 @@ func (c *Crawler) processTask(ctx context.Context, t task) *taskOutcome {
 	var refs []extract.Reference
 	switch kind {
 	case extract.KindHTML:
-		refs = c.registry.Extract(kind, ctxEx, resp.body, resp.header)
+		refs = c.extractRefs(kind, ctxEx, resp.body, resp.header)
 	case extract.KindJS, extract.KindJSONXML:
 		if c.opts.EnableJS {
-			refs = c.registry.Extract(kind, ctxEx, resp.body, resp.header)
+			refs = c.extractRefs(kind, ctxEx, resp.body, resp.header)
 		}
 	case extract.KindSourceMap:
 		if c.opts.EnableJS && c.opts.EnableSourceMaps {
-			refs = c.registry.Extract(kind, ctxEx, resp.body, resp.header)
+			refs = c.extractRefs(kind, ctxEx, resp.body, resp.header)
 		}
 	case extract.KindCSS:
 		if c.opts.EnableCSS {
-			refs = c.registry.Extract(kind, ctxEx, resp.body, resp.header)
+			refs = c.extractRefs(kind, ctxEx, resp.body, resp.header)
 		}
 	case extract.KindOther:
 		// Only universal extractors (Link / Refresh headers) apply.
-		refs = c.registry.Extract(kind, ctxEx, resp.body, resp.header)
+		refs = c.extractRefs(kind, ctxEx, resp.body, resp.header)
 	}
 	out.refs = c.buildRefItems(t, refs)
 
@@ -239,6 +240,18 @@ func (c *Crawler) processTask(ctx context.Context, t task) *taskOutcome {
 		c.collectGrep(t, resp.body, out)
 	}
 	return out
+}
+
+// extractRefs runs registered extractors and converts a panic in a custom
+// extractor into a logged error so one malformed page never crashes the crawl.
+func (c *Crawler) extractRefs(kind extract.Kind, ctx extract.Context, body []byte, header http.Header) (refs []extract.Reference) {
+	defer func() {
+		if r := recover(); r != nil {
+			c.logger.Error("panic in extractor", "kind", kind.String(), "url", ctx.SourceURL.String(), "panic", fmt.Sprint(r))
+			refs = nil
+		}
+	}()
+	return c.registry.Extract(kind, ctx, body, header)
 }
 
 func (c *Crawler) shouldGrep(kind extract.Kind, contentType string) bool {
@@ -309,15 +322,17 @@ func (c *Crawler) buildRefItems(parent task, refs []extract.Reference) []refItem
 	return out
 }
 
-// childDepth implements GoSpider's depth model: seed is 1, navigation links
-// add one hop, sub-resources (JS/CSS/source maps) inherit the page depth, and
-// anything extracted from JS/CSS/inline script/style content inherits depth so
-// JS-discovered endpoints are fetched at the same depth as GoSpider v1.
+// childDepth implements GoSpider's depth model: seed is 1, anything referenced
+// by an HTML page adds one hop except sub-resources (JS/CSS/source maps), which
+// inherit the page depth. Anything extracted from JS/CSS/inline script/style
+// content inherits depth so JS-discovered endpoints are fetched at the same
+// depth as GoSpider v1.
 func childDepth(parent task, ref extract.Reference) int {
 	if ref.InheritDepth {
 		return parent.depth
 	}
-	if parent.role == filter.RolePage && ref.Role == filter.RolePage {
+	if parent.role == filter.RolePage &&
+		ref.Role != filter.RoleJS && ref.Role != filter.RoleCSS && ref.Role != filter.RoleSourceMap {
 		return parent.depth + 1
 	}
 	return parent.depth
@@ -426,6 +441,15 @@ func (s *scheduler) scheduleTask(t task) {
 	s.pending++
 }
 
+func (s *scheduler) applyAux(ao auxOutcome) {
+	for _, ref := range ao.refs {
+		s.considerRef(ref)
+	}
+	for _, seed := range ao.seeds {
+		s.scheduleSeed(seed)
+	}
+}
+
 func (s *scheduler) handleOutcome(out *taskOutcome) {
 	if out == nil {
 		return
@@ -483,34 +507,48 @@ func (s *scheduler) run(ctx context.Context, auxCh <-chan auxOutcome, auxWG *syn
 
 loop:
 	for s.pending > 0 {
+		// Backpressure: while the ready queue is at/above the watermark,
+		// prioritise handing tasks to workers without blocking. If the task
+		// channel is full, workers are saturated (possibly blocked sending
+		// outcomes), so accept one outcome/aux result to guarantee progress
+		// instead of deadlocking on a full task channel.
+		if len(s.ready) >= maxReady {
+			select {
+			case taskCh <- s.ready[0]:
+				s.ready = s.ready[1:]
+				continue
+			default:
+			}
+			select {
+			case <-ctx.Done():
+				break loop
+			case out := <-outcomeCh:
+				s.pending--
+				s.handleOutcome(out)
+			case ao := <-auxCh:
+				s.pending--
+				s.applyAux(ao)
+			}
+			continue
+		}
+
 		var taskSend chan<- task
 		var next task
 		if len(s.ready) > 0 {
 			taskSend = taskCh
 			next = s.ready[0]
 		}
-		var outRecv <-chan *taskOutcome
-		var auxRecv <-chan auxOutcome
-		if len(s.ready) < maxReady {
-			outRecv = outcomeCh
-			auxRecv = auxCh
-		}
 		select {
 		case <-ctx.Done():
 			break loop
 		case taskSend <- next:
 			s.ready = s.ready[1:]
-		case out := <-outRecv:
+		case out := <-outcomeCh:
 			s.pending--
 			s.handleOutcome(out)
-		case ao := <-auxRecv:
+		case ao := <-auxCh:
 			s.pending--
-			for _, ref := range ao.refs {
-				s.considerRef(ref)
-			}
-			for _, seed := range ao.seeds {
-				s.scheduleSeed(seed)
-			}
+			s.applyAux(ao)
 		}
 	}
 

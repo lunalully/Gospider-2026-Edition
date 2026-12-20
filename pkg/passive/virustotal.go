@@ -120,8 +120,23 @@ func sanitizeNextLink(base *url.URL, next string) string {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return ""
 	}
-	if !strings.EqualFold(u.Hostname(), base.Hostname()) {
+	// Require the same scheme, hostname and effective port so the API key
+	// header can never be sent to another host (or downgraded to plain HTTP).
+	if !strings.EqualFold(u.Scheme, base.Scheme) || !strings.EqualFold(u.Hostname(), base.Hostname()) {
+		return ""
+	}
+	if effectivePort(u) != effectivePort(base) {
 		return ""
 	}
 	return u.String()
+}
+
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return "443"
+	}
+	return "80"
 }

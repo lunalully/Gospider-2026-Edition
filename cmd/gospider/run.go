@@ -223,7 +223,8 @@ func prepareConfig(cmd *cobra.Command, opts *cliOptions, args []string, logger *
 			}
 		}
 	}
-	if headers.Get("User-Agent") == "" {
+	// Precedence: defaults < --burp < explicit --user-agent < --header < --cookie.
+	if headers.Get("User-Agent") == "" || cmd.Flags().Changed("user-agent") {
 		headers.Set("User-Agent", httpx.ResolveUserAgent(opts.userAgent))
 	}
 	for k, vals := range flagHeaders {
