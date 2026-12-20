@@ -1,0 +1,19 @@
+# Binaries
+/gospider
+/gospider-2026
+/bin/
+/dist/
+
+# Test & coverage artifacts
+*.test
+*.out
+coverage.*
+*.prof
+
+# Local scratch
+/out/
+/out-*/
+/tmp/
+.DS_Store
+.idea/
+.vscode/
